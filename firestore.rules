@@ -1,0 +1,506 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidMemberList(uids) {
+      return uids is list &&
+             uids.size() >= 1 &&
+             uids.size() <= 2 &&
+             uids[0] is string && uids[0].size() >= 1 && uids[0].size() <= 128 &&
+             (uids.size() == 1 || (uids[1] is string && uids[1].size() >= 1 && uids[1].size() <= 128));
+    }
+
+    function isMemberOf(data) {
+      return isSignedIn() && isValidMemberList(data.memberUids) && request.auth.uid in data.memberUids;
+    }
+
+    function isMemberSyncUpdate() {
+      return request.auth.uid in existing().memberUids &&
+             existing().memberUids.size() == 1 &&
+             incoming().memberUids.size() == 2 &&
+             existing().memberUids[0] in incoming().memberUids &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isOptionalString(data, 'photoBase64', 320000) &&
+             isOptionalString(data, 'activeSpaceId', 128) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInviteCode(data) {
+      return data.spaceId is string && isValidId(data.spaceId) &&
+             data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128 &&
+             data.status in ['open', 'claimed'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCoupleSpace(data) {
+      return data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128 &&
+             isValidMemberList(data.memberUids) &&
+             data.inviteCode is string && data.inviteCode.matches('^[A-Z0-9]{6}$') &&
+             data.spaceName is string && data.spaceName.size() >= 1 && data.spaceName.size() <= 80 &&
+             data.relationshipStartDate is string && data.relationshipStartDate.size() >= 8 && data.relationshipStartDate.size() <= 30 &&
+             data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 100000 &&
+             isOptionalString(data, 'lastCheckInDate', 30) &&
+             data.memberNames is map && data.memberNames.size() <= 2 &&
+             (!('memberAvatars' in data) || (data.memberAvatars is map && data.memberAvatars.size() <= 2)) &&
+             (!('memberMoods' in data) || (data.memberMoods is map && data.memberMoods.size() <= 2)) &&
+             (!('memberLocations' in data) || (data.memberLocations is map && data.memberLocations.size() <= 2)) &&
+             (!('watchTogether' in data) || (data.watchTogether is map && data.watchTogether.size() <= 8)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.text is string && data.text.size() <= 2000 &&
+             isOptionalString(data, 'imageBase64', 320000) &&
+             (data.text.size() > 0 || ('imageBase64' in data && data.imageBase64.size() > 0)) &&
+             isOptionalString(data, 'replyToId', 128) &&
+             isOptionalString(data, 'replyToPreview', 200) &&
+             isOptionalString(data, 'replyToSender', 60) &&
+             data.reactions is map && data.reactions.size() <= 2 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedPlan(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isOptionalString(data, 'description', 600) &&
+             data.scheduledDate is string && data.scheduledDate.size() >= 1 && data.scheduledDate.size() <= 40 &&
+             isOptionalString(data, 'scheduledTime', 30) &&
+             isOptionalString(data, 'location', 120) &&
+             data.category in ['date', 'trip', 'errand', 'milestone'] &&
+             data.completed is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedNote(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+             data.tint in ['blush', 'sand', 'sage', 'cream'] &&
+             data.pinned is bool &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedMemory(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.story is string && data.story.size() <= 2000 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
+             isOptionalString(data, 'location', 120) &&
+             isOptionalString(data, 'imageBase64', 320000) &&
+             data.favorite is bool &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnniversary(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.dateIso is string && data.dateIso.size() >= 8 && data.dateIso.size() <= 30 &&
+             data.recurrence in ['yearly', 'monthly', 'once'] &&
+             isOptionalString(data, 'note', 400) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivity(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category in ['watch', 'cozy', 'outdoors', 'food', 'play'] &&
+             data.completed is bool &&
+             data.suggestedBy is string && data.suggestedBy.size() >= 1 && data.suggestedBy.size() <= 60 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return isValidMemberList(data.memberUids) &&
+             data.type in ['nudge', 'mood', 'plan', 'memory', 'watch', 'note', 'milestone'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 240 &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 60 &&
+             data.readByUids is list && data.readByUids.size() <= 2 &&
+             (data.readByUids.size() == 0 || data.readByUids[0] is string) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoBase64', 'activeSpaceId', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoBase64', 'activeSpaceId', 'notificationsEnabled', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /inviteCodes/{code} {
+      allow get: if isSignedIn() && isValidId(code) && code.matches('^[A-Z0-9]{6}$');
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(code) &&
+                       code.matches('^[A-Z0-9]{6}$') &&
+                       incoming().creatorUid == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['spaceId', 'creatorUid', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['spaceId', 'creatorUid', 'status', 'createdAt']) &&
+                       isValidInviteCode(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(code) &&
+                       isValidInviteCode(incoming()) &&
+                       incoming().spaceId == existing().spaceId &&
+                       incoming().creatorUid == existing().creatorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().status == 'open' && incoming().status == 'claimed' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+                         (existing().creatorUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(code) && existing().creatorUid == request.auth.uid;
+    }
+
+    match /spaces/{spaceId} {
+      allow get: if isSignedIn() && isValidId(spaceId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(spaceId) &&
+                       incoming().creatorUid == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll(['creatorUid', 'memberUids', 'inviteCode', 'spaceName', 'relationshipStartDate', 'streakCount', 'memberNames', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorUid', 'memberUids', 'inviteCode', 'spaceName', 'relationshipStartDate', 'streakCount', 'lastCheckInDate', 'memberNames', 'memberAvatars', 'memberMoods', 'memberLocations', 'watchTogether', 'createdAt', 'updatedAt']) &&
+                       isValidCoupleSpace(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(spaceId) &&
+                       isValidCoupleSpace(incoming()) &&
+                       incoming().creatorUid == existing().creatorUid &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Existing member updates space details, moods, locations, streak, or Watch Together
+                         (request.auth.uid in existing().memberUids &&
+                          incoming().memberUids == existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'spaceName', 'relationshipStartDate', 'streakCount', 'lastCheckInDate',
+                            'memberNames', 'memberAvatars', 'memberMoods', 'memberLocations',
+                            'watchTogether', 'updatedAt'
+                          ])) ||
+                         // Action 2: Second partner joins via valid invite code
+                         (!(request.auth.uid in existing().memberUids) &&
+                          existing().memberUids.size() == 1 &&
+                          incoming().memberUids.size() == 2 &&
+                          existing().memberUids[0] in incoming().memberUids &&
+                          request.auth.uid in incoming().memberUids &&
+                          exists(/databases/$(database)/documents/inviteCodes/$(existing().inviteCode)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'memberUids', 'memberNames', 'memberAvatars', 'memberMoods',
+                            'memberLocations', 'updatedAt'
+                          ])) ||
+                         // Action 3: Member leaves a 2-partner space
+                         (request.auth.uid in existing().memberUids &&
+                          existing().memberUids.size() == 2 &&
+                          incoming().memberUids.size() == 1 &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(spaceId) &&
+                       existing().creatorUid == request.auth.uid &&
+                       existing().memberUids.size() == 1;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(messageId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(messageId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'senderUid', 'senderName', 'text', 'reactions', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'senderUid', 'senderName', 'text', 'imageBase64', 'replyToId', 'replyToPreview', 'replyToSender', 'reactions', 'createdAt', 'updatedAt']) &&
+                         isValidChatMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(messageId) &&
+                         isValidChatMessage(incoming()) &&
+                         incoming().senderUid == existing().senderUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt'])) ||
+                           isMemberSyncUpdate()
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid in existing().memberUids &&
+                         existing().senderUid == request.auth.uid;
+      }
+
+      match /plans/{planId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(planId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(planId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'title', 'scheduledDate', 'category', 'completed', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'title', 'description', 'scheduledDate', 'scheduledTime', 'location', 'category', 'completed', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidSharedPlan(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(planId) &&
+                         isValidSharedPlan(incoming()) &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'scheduledDate', 'scheduledTime', 'location', 'category', 'completed', 'updatedAt'])) ||
+                           isMemberSyncUpdate()
+                         );
+
+        allow delete: if isSignedIn() && isValidId(spaceId) && isValidId(planId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /notes/{noteId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(noteId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(noteId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'title', 'content', 'tint', 'pinned', 'authorUid', 'authorName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'title', 'content', 'tint', 'pinned', 'authorUid', 'authorName', 'createdAt', 'updatedAt']) &&
+                         isValidSharedNote(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(noteId) &&
+                         isValidSharedNote(incoming()) &&
+                         incoming().authorUid == existing().authorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'tint', 'pinned', 'updatedAt'])) ||
+                           isMemberSyncUpdate()
+                         );
+
+        allow delete: if isSignedIn() && isValidId(spaceId) && isValidId(noteId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(memoryId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(memoryId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().authorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'title', 'story', 'dateLabel', 'favorite', 'authorUid', 'authorName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'title', 'story', 'dateLabel', 'location', 'imageBase64', 'favorite', 'authorUid', 'authorName', 'createdAt', 'updatedAt']) &&
+                         isValidSharedMemory(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(memoryId) &&
+                         isValidSharedMemory(incoming()) &&
+                         incoming().authorUid == existing().authorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'story', 'dateLabel', 'location', 'imageBase64', 'favorite', 'updatedAt'])) ||
+                           isMemberSyncUpdate()
+                         );
+
+        allow delete: if isSignedIn() && isValidId(spaceId) && isValidId(memoryId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /anniversaries/{anniversaryId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(anniversaryId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(anniversaryId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'title', 'dateIso', 'recurrence', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'title', 'dateIso', 'recurrence', 'note', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidAnniversary(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(anniversaryId) &&
+                         isValidAnniversary(incoming()) &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateIso', 'recurrence', 'note', 'updatedAt'])) ||
+                           isMemberSyncUpdate()
+                         );
+
+        allow delete: if isSignedIn() && isValidId(spaceId) && isValidId(anniversaryId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /activities/{activityId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(activityId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(activityId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'title', 'category', 'completed', 'suggestedBy', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'title', 'category', 'completed', 'suggestedBy', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidActivity(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(activityId) &&
+                         isValidActivity(incoming()) &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'completed', 'updatedAt'])) ||
+                           isMemberSyncUpdate()
+                         );
+
+        allow delete: if isSignedIn() && isValidId(spaceId) && isValidId(activityId) && request.auth.uid in existing().memberUids;
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(spaceId) && isValidId(notificationId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(notificationId) &&
+                         isMemberOf(incoming()) &&
+                         incoming().actorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['memberUids', 'type', 'title', 'body', 'actorUid', 'actorName', 'readByUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'type', 'title', 'body', 'actorUid', 'actorName', 'readByUids', 'createdAt']) &&
+                         isValidNotification(incoming()) &&
+                         exists(/databases/$(database)/documents/spaces/$(spaceId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(spaceId) &&
+                         isValidId(notificationId) &&
+                         isValidNotification(incoming()) &&
+                         incoming().actorUid == existing().actorUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().memberUids == existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['readByUids'])) ||
+                           (request.auth.uid in existing().memberUids &&
+                            existing().memberUids.size() == 1 &&
+                            incoming().memberUids.size() == 2 &&
+                            existing().memberUids[0] in incoming().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids']))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(spaceId) && isValidId(notificationId) && request.auth.uid in existing().memberUids;
+      }
+    }
+  }
+}

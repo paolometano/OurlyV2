@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account metadata and active shared space pointer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Partner display name shown in the shared space." },
+        "photoBase64": { "type": "string", "description": "Optional compact Base64 JPEG avatar image." },
+        "activeSpaceId": { "type": "string", "description": "Currently linked couple space document ID." },
+        "notificationsEnabled": { "type": "boolean", "description": "User preference for in-app activity alerts." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "6-character uppercase invite code resolving to a couple space.",
+      "type": "object",
+      "properties": {
+        "spaceId": { "type": "string", "description": "Target couple space document ID." },
+        "creatorUid": { "type": "string", "description": "UID of the partner who created the invite." },
+        "status": { "type": "string", "enum": ["open", "claimed"], "description": "Claim status of the invite code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["spaceId", "creatorUid", "status", "createdAt"]
+    },
+    "CoupleSpace": {
+      "title": "CoupleSpace",
+      "description": "Shared relationship space for two partners including profiles, moods, locations, streaks, and Watch Together state.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string", "description": "UID of the space creator." },
+        "memberUids": { "type": "array", "description": "Bounded list of 1 to 2 partner UIDs." },
+        "inviteCode": { "type": "string", "description": "6-character uppercase invite code for this space." },
+        "spaceName": { "type": "string", "description": "Title of the shared couple space." },
+        "relationshipStartDate": { "type": "string", "description": "ISO date (YYYY-MM-DD) when the relationship began." },
+        "streakCount": { "type": "integer", "description": "Current shared daily check-in streak count." },
+        "lastCheckInDate": { "type": "string", "description": "ISO date of the latest streak check-in." },
+        "memberNames": { "type": "object", "description": "Map of uid to display name." },
+        "memberAvatars": { "type": "object", "description": "Map of uid to optional Base64 avatar." },
+        "memberMoods": { "type": "object", "description": "Map of uid to current mood string." },
+        "memberLocations": { "type": "object", "description": "Map of uid to home location object (label, lat, lng)." },
+        "watchTogether": { "type": "object", "description": "Synced Watch Together session object." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["creatorUid", "memberUids", "inviteCode", "spaceName", "relationshipStartDate", "streakCount", "memberNames", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Shared chat message supporting text, photo thumbnail, reply quote, and emoji reactions.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs of the parent space." },
+        "senderUid": { "type": "string", "description": "UID of the sending partner." },
+        "senderName": { "type": "string", "description": "Display name snapshot of the sender." },
+        "text": { "type": "string", "description": "Message text body." },
+        "imageBase64": { "type": "string", "description": "Optional compact Base64 JPEG attachment." },
+        "replyToId": { "type": "string", "description": "Optional parent message ID being replied to." },
+        "replyToPreview": { "type": "string", "description": "Optional short preview of replied message." },
+        "replyToSender": { "type": "string", "description": "Optional sender name of replied message." },
+        "reactions": { "type": "object", "description": "Map of partner uid to emoji reaction." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "senderUid", "senderName", "text", "reactions", "createdAt", "updatedAt"]
+    },
+    "SharedPlan": {
+      "title": "SharedPlan",
+      "description": "Shared date, trip, or couple to-do item.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs." },
+        "title": { "type": "string", "description": "Plan title." },
+        "description": { "type": "string", "description": "Optional details or notes." },
+        "scheduledDate": { "type": "string", "description": "ISO date or human-readable date string." },
+        "scheduledTime": { "type": "string", "description": "Optional time label." },
+        "location": { "type": "string", "description": "Optional venue or location." },
+        "category": { "type": "string", "enum": ["date", "trip", "errand", "milestone"], "description": "Plan category." },
+        "completed": { "type": "boolean", "description": "Completion flag." },
+        "createdBy": { "type": "string", "description": "Creator UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "title", "scheduledDate", "category", "completed", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SharedNote": {
+      "title": "SharedNote",
+      "description": "Shared couple note or love letter with warm stationery tint.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs." },
+        "title": { "type": "string", "description": "Note heading." },
+        "content": { "type": "string", "description": "Note body text." },
+        "tint": { "type": "string", "enum": ["blush", "sand", "sage", "cream"], "description": "Stationery card color tint." },
+        "pinned": { "type": "boolean", "description": "Whether the note is pinned to the top." },
+        "authorUid": { "type": "string", "description": "Author UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "title", "content", "tint", "pinned", "authorUid", "authorName", "createdAt", "updatedAt"]
+    },
+    "SharedMemory": {
+      "title": "SharedMemory",
+      "description": "Scrapbook memory entry with optional photo thumbnail and story.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs." },
+        "title": { "type": "string", "description": "Memory title." },
+        "story": { "type": "string", "description": "Caption or story." },
+        "dateLabel": { "type": "string", "description": "Memory date ISO string." },
+        "location": { "type": "string", "description": "Optional place label." },
+        "imageBase64": { "type": "string", "description": "Optional compact Base64 JPEG photo." },
+        "favorite": { "type": "boolean", "description": "Favorite highlight flag." },
+        "authorUid": { "type": "string", "description": "Author UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "title", "story", "dateLabel", "favorite", "authorUid", "authorName", "createdAt", "updatedAt"]
+    },
+    "AnniversaryItem": {
+      "title": "AnniversaryItem",
+      "description": "Relationship milestone or recurring anniversary countdown.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs." },
+        "title": { "type": "string", "description": "Milestone label (e.g., Monthsary, First Trip)." },
+        "dateIso": { "type": "string", "description": "ISO date YYYY-MM-DD." },
+        "recurrence": { "type": "string", "enum": ["yearly", "monthly", "once"], "description": "Recurrence pattern." },
+        "note": { "type": "string", "description": "Optional note." },
+        "createdBy": { "type": "string", "description": "Creator UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "title", "dateIso", "recurrence", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CoupleActivity": {
+      "title": "CoupleActivity",
+      "description": "Shared date prompt or Watch Together wishlist item.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs." },
+        "title": { "type": "string", "description": "Activity or movie/show idea." },
+        "category": { "type": "string", "enum": ["watch", "cozy", "outdoors", "food", "play"], "description": "Activity category." },
+        "completed": { "type": "boolean", "description": "Completion flag." },
+        "suggestedBy": { "type": "string", "description": "Partner display name." },
+        "createdBy": { "type": "string", "description": "Creator UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "title", "category", "completed", "suggestedBy", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SpaceNotification": {
+      "title": "SpaceNotification",
+      "description": "Real-time partner activity event (nudge, mood update, watch invite, memory, plan).",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs." },
+        "type": { "type": "string", "enum": ["nudge", "mood", "plan", "memory", "watch", "note", "milestone"], "description": "Notification type." },
+        "title": { "type": "string", "description": "Short notification title." },
+        "body": { "type": "string", "description": "Notification detail copy." },
+        "actorUid": { "type": "string", "description": "UID of partner who triggered the event." },
+        "actorName": { "type": "string", "description": "Name of partner who triggered the event." },
+        "readByUids": { "type": "array", "description": "UIDs that have marked this notification read." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "type", "title", "body", "actorUid", "actorName", "readByUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Per-user profile and active space link." },
+    "/inviteCodes/{code}": { "schema": { "$ref": "#/entities/InviteCode" }, "description": "Invite code lookup for joining a couple space." },
+    "/spaces/{spaceId}": { "schema": { "$ref": "#/entities/CoupleSpace" }, "description": "Shared couple space root document." },
+    "/spaces/{spaceId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Real-time couple chat messages." },
+    "/spaces/{spaceId}/plans/{planId}": { "schema": { "$ref": "#/entities/SharedPlan" }, "description": "Shared couple plans and dates." },
+    "/spaces/{spaceId}/notes/{noteId}": { "schema": { "$ref": "#/entities/SharedNote" }, "description": "Shared stationery notes and love letters." },
+    "/spaces/{spaceId}/memories/{memoryId}": { "schema": { "$ref": "#/entities/SharedMemory" }, "description": "Shared photo scrapbook memories." },
+    "/spaces/{spaceId}/anniversaries/{anniversaryId}": { "schema": { "$ref": "#/entities/AnniversaryItem" }, "description": "Relationship anniversaries and milestones." },
+    "/spaces/{spaceId}/activities/{activityId}": { "schema": { "$ref": "#/entities/CoupleActivity" }, "description": "Shared couple activities and watch ideas." },
+    "/spaces/{spaceId}/notifications/{notificationId}": { "schema": { "$ref": "#/entities/SpaceNotification" }, "description": "In-app partner activity notifications." }
+  }
+}

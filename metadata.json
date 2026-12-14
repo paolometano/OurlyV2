@@ -1,0 +1,6 @@
+{
+  "name": "Ourly",
+  "description": "A warm, private shared space for two partners to chat, plan, share notes and memories, and stay connected every day.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

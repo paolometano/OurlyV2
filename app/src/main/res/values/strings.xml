@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Ourly</string>
+    <string name="tagline_welcome">A calm, private space for just the two of you.</string>
+    <string name="auth_sign_in_google">Continue with Google</string>
+    <string name="auth_subtitle">Share daily notes, live chat, milestones, and memories together.</string>
+    <string name="onboarding_title">Create or join your space</string>
+    <string name="onboarding_subtitle">Start a private space for your relationship and invite your partner with a 6-character code.</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_us">Us</string>
+    <string name="tab_chat">Chat</string>
+    <string name="tab_shared">Shared</string>
+    <string name="tab_plans">Plans</string>
+    <string name="tab_notes">Notes</string>
+    <string name="tab_memories">Memories</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_profile_settings">Profile and settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_add_item">Add new item</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_attach_photo">Attach photo</string>
+    <string name="cd_copy_invite">Copy invite code</string>
+    <string name="cd_share_invite">Share invite code</string>
+</resources>
